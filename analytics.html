@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics - FitBuddy</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo"><span class="logo-icon">💪</span> FitBuddy</div>
+            <div class="nav-links">
+                <a href="dashboard.html" class="nav-btn login-btn">Chat</a>
+                <a href="profile.html" class="nav-btn login-btn">Profile</a>
+                <a href="#" onclick="logout()" class="nav-btn register-btn">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="fb-page-container">
+        <aside class="sidebar">
+            <div class="sidebar-header"><h3>Fitness Hub</h3></div>
+            <nav class="fb-nav-list">
+                <a href="dashboard.html" class="fb-nav-link"><span class="fb-nav-icon">💬</span> AI Coach</a>
+                <a href="progress.html" class="fb-nav-link"><span class="fb-nav-icon">📊</span> Progress</a>
+                <a href="goals.html" class="fb-nav-link"><span class="fb-nav-icon">🎯</span> Goals</a>
+                <a href="wellness.html" class="fb-nav-link"><span class="fb-nav-icon">💧</span> Wellness</a>
+                <a href="analytics.html" class="fb-nav-link"><span class="fb-nav-icon">📈</span> Analytics</a>
+                <a href="achievements.html" class="fb-nav-link"><span class="fb-nav-icon">🏆</span> Achievements</a>
+                <a href="profile.html" class="fb-nav-link"><span class="fb-nav-icon">👤</span> Profile</a>
+            </nav>
+        </aside>
+
+        <main class="fb-page-main">
+            <div class="fb-page-header">
+                <div>
+                    <h1>📈 Fitness Analytics</h1>
+                    <p>Cross-metric trends and AI-generated insights from your data.</p>
+                </div>
+                <div>
+                    <select id="rangeSelect" class="fb-field" style="display:inline-block;padding:0.5rem;border:1px solid var(--border);border-radius:8px;">
+                        <option value="14">Last 14 days</option>
+                        <option value="30" selected>Last 30 days</option>
+                        <option value="90">Last 90 days</option>
+                    </select>
+                    <button class="btn btn-primary btn-sm" onclick="exportReport()">⬇️ Export PDF Report</button>
+                </div>
+            </div>
+
+            <!-- AI Insights -->
+            <div class="fb-chart-card">
+                <h3>🤖 AI Fitness Insights</h3>
+                <div id="insightsList" class="fb-insights-list">
+                    <div class="fb-loading">Generating personalized insights...</div>
+                </div>
+            </div>
+
+            <!-- Trend charts -->
+            <div class="fb-chart-grid" id="reportArea">
+                <div class="fb-chart-card" data-title="Calories Trend">
+                    <h3>🔥 Calories Trend</h3>
+                    <div class="fb-chart-canvas-wrap" data-canvas-id="caloriesTrendChart"><canvas id="caloriesTrendChart"></canvas></div>
+                </div>
+                <div class="fb-chart-card" data-title="Workout Trend">
+                    <h3>💪 Workout Trend</h3>
+                    <div class="fb-chart-canvas-wrap" data-canvas-id="workoutTrendChart"><canvas id="workoutTrendChart"></canvas></div>
+                </div>
+                <div class="fb-chart-card" data-title="Weight Trend">
+                    <h3>⚖️ Weight Trend</h3>
+                    <div class="fb-chart-canvas-wrap" data-canvas-id="weightTrendChart"><canvas id="weightTrendChart"></canvas></div>
+                </div>
+                <div class="fb-chart-card" data-title="Sleep Trend">
+                    <h3>😴 Sleep Trend</h3>
+                    <div class="fb-chart-canvas-wrap" data-canvas-id="sleepTrendChart"><canvas id="sleepTrendChart"></canvas></div>
+                </div>
+                <div class="fb-chart-card" data-title="Water Intake Trend">
+                    <h3>💧 Water Intake Trend</h3>
+                    <div class="fb-chart-canvas-wrap" data-canvas-id="waterTrendChart"><canvas id="waterTrendChart"></canvas></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="script.js"></script>
+    <script src="progress.js"></script>
+    <script>
+        let charts = {};
+
+        function destroyChart(id) {
+            if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+        }
+
+        // A series counts as "real" data only if it has at least one non-null,
+        // non-zero-everywhere value. All-empty/all-zero series render an empty
+        // state instead of a blank/meaningless chart.
+        function hasMeaningfulData(data) {
+            return Array.isArray(data) && data.some(v => v !== null && v !== undefined && v !== 0);
+        }
+
+        function showEmptyState(canvasId, message) {
+            destroyChart(canvasId);
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const wrap = canvas.closest('.fb-chart-canvas-wrap') || canvas.parentElement;
+            wrap.dataset.canvasId = canvasId;
+            wrap.innerHTML = `<div class="fb-empty-state">${message}</div>`;
+        }
+
+        function restoreCanvas(canvasId) {
+            if (document.getElementById(canvasId)) return;
+            const wrap = document.querySelector(`.fb-chart-canvas-wrap[data-canvas-id="${canvasId}"]`);
+            if (wrap) wrap.innerHTML = `<canvas id="${canvasId}"></canvas>`;
+        }
+
+        function makeLineChart(canvasId, labels, data, label, color, fillColor, emptyMessage) {
+            restoreCanvas(canvasId);
+            if (!hasMeaningfulData(data)) {
+                showEmptyState(canvasId, emptyMessage || 'No fitness data available yet. Start tracking your progress.');
+                return;
+            }
+            destroyChart(canvasId);
+            const ctx = document.getElementById(canvasId);
+            charts[canvasId] = new Chart(ctx, {
+                type: 'line',
+                data: { labels: labels.map(fbFormatShortDate), datasets: [{
+                    label, data, borderColor: color, backgroundColor: fillColor, fill: true, tension: 0.3, spanGaps: true
+                }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        function makeBarChart(canvasId, labels, data, label, color, emptyMessage) {
+            restoreCanvas(canvasId);
+            if (!hasMeaningfulData(data)) {
+                showEmptyState(canvasId, emptyMessage || 'No fitness data available yet. Start tracking your progress.');
+                return;
+            }
+            destroyChart(canvasId);
+            const ctx = document.getElementById(canvasId);
+            charts[canvasId] = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: labels.map(fbFormatShortDate), datasets: [{ label, data, backgroundColor: color }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        let lastTrendsData = null;
+
+        async function loadTrends() {
+            const days = document.getElementById('rangeSelect').value;
+            try {
+                const data = await progressApi(`/api/analytics/trends?days=${days}`);
+                lastTrendsData = data;
+                makeBarChart('caloriesTrendChart', data.labels, data.calories_burned, 'Calories', FB_CHART_COLORS.primary,
+                    'No workouts logged yet. Log a workout to see your calorie trend.');
+                makeBarChart('workoutTrendChart', data.labels, data.workouts, 'Workouts', FB_CHART_COLORS.accent,
+                    'No workouts logged yet in this period.');
+                makeLineChart('weightTrendChart', data.labels, data.weight, 'Weight (kg)', FB_CHART_COLORS.primary, FB_CHART_COLORS.primaryFaint,
+                    'No weight entries yet. Add a measurement on the Progress page.');
+                makeLineChart('sleepTrendChart', data.labels, data.sleep_hours, 'Sleep (hrs)', FB_CHART_COLORS.accent, FB_CHART_COLORS.accentFaint,
+                    'No sleep data logged yet.');
+                makeBarChart('waterTrendChart', data.labels, data.water_glasses, 'Glasses', FB_CHART_COLORS.accent,
+                    'No water intake logged yet.');
+            } catch (err) {
+                fbNotify('Failed to load analytics: ' + err.message, 'error');
+                logError(err);
+            }
+        }
+
+        async function loadInsights() {
+            const list = document.getElementById('insightsList');
+            try {
+                const data = await progressApi('/api/insights');
+                list.innerHTML = '';
+                data.insights.forEach(text => {
+                    const item = document.createElement('div');
+                    item.className = 'fb-insight-item';
+                    item.textContent = text;
+                    list.appendChild(item);
+                });
+            } catch (err) {
+                list.innerHTML = '<div class="fb-empty-state">Could not generate insights right now.</div>';
+                logError(err);
+            }
+        }
+
+        // jsPDF's built-in fonts (Helvetica) have no emoji glyphs — passing emoji
+        // straight to doc.text() renders as garbled boxes/encoding artifacts.
+        // Strip emoji & other non-WinAnsi symbols before writing any PDF text.
+        function pdfSafeText(str) {
+            return String(str)
+                .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\uFE0F]/gu, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        // ---------- helpers for turning raw trend series into plain-English summaries ----------
+        function numericStats(values) {
+            const clean = (values || []).filter(v => v !== null && v !== undefined);
+            if (clean.length === 0) return null;
+            const sum = clean.reduce((a, b) => a + b, 0);
+            return {
+                count: clean.length,
+                total: sum,
+                average: sum / clean.length,
+                min: Math.min(...clean),
+                max: Math.max(...clean),
+                first: clean[0],
+                last: clean[clean.length - 1],
+            };
+        }
+
+        function trendLine(doc, x, y, label, value) {
+            doc.setFont(undefined, 'bold');
+            doc.text(label, x, y);
+            doc.setFont(undefined, 'normal');
+            doc.text(value, x + 170, y);
+        }
+
+        function addSectionHeading(doc, text, x, y) {
+            doc.setFontSize(13);
+            doc.setFont(undefined, 'bold');
+            doc.text(pdfSafeText(text), x, y);
+            doc.setFont(undefined, 'normal');
+            doc.setFontSize(10);
+        }
+
+        async function exportReport() {
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+                const pageWidth = doc.internal.pageSize.getWidth();
+                const pageHeight = doc.internal.pageSize.getHeight();
+                const marginX = 40;
+                const contentWidth = pageWidth - marginX * 2;
+                let y = 40;
+
+                function ensureSpace(needed) {
+                    if (y + needed > pageHeight - 40) {
+                        doc.addPage();
+                        y = 40;
+                    }
+                }
+
+                doc.setFontSize(20);
+                doc.setFont(undefined, 'bold');
+                doc.text('FitBuddy Fitness Report', marginX, y);
+                doc.setFont(undefined, 'normal');
+                y += 20;
+                doc.setFontSize(10);
+                doc.setTextColor(120);
+                const days = document.getElementById('rangeSelect').value;
+                doc.text(`Generated ${new Date().toLocaleDateString()} | Period: last ${days} days`, marginX, y);
+                doc.setTextColor(0);
+                y += 28;
+
+                // ---------- AI Insights ----------
+                addSectionHeading(doc, 'AI Insights', marginX, y);
+                y += 16;
+                const insightItems = document.querySelectorAll('#insightsList .fb-insight-item');
+                if (insightItems.length === 0) {
+                    doc.setTextColor(120);
+                    doc.text('No sufficient data available for analysis.', marginX, y);
+                    doc.setTextColor(0);
+                    y += 16;
+                } else {
+                    insightItems.forEach(item => {
+                        const clean = pdfSafeText(item.textContent);
+                        if (!clean) return;
+                        const lines = doc.splitTextToSize('- ' + clean, contentWidth);
+                        ensureSpace(lines.length * 14);
+                        doc.text(lines, marginX, y);
+                        y += lines.length * 14 + 4;
+                    });
+                }
+                y += 14;
+
+                // ---------- Metric summaries (text, not charts) ----------
+                const metrics = [
+                    { key: 'weight', title: 'Weight', unit: 'kg', kind: 'trend' },
+                    { key: 'calories_burned', title: 'Calories Burned', unit: 'kcal', kind: 'sum' },
+                    { key: 'workouts', title: 'Workouts', unit: 'sessions', kind: 'sum' },
+                    { key: 'sleep_hours', title: 'Sleep', unit: 'hrs/night', kind: 'avg' },
+                    { key: 'water_glasses', title: 'Water Intake', unit: 'glasses/day', kind: 'avg' },
+                ];
+
+                addSectionHeading(doc, 'Metric Summary', marginX, y);
+                y += 18;
+
+                if (!lastTrendsData) {
+                    doc.setTextColor(120);
+                    doc.text('No sufficient data available for analysis.', marginX, y);
+                    doc.setTextColor(0);
+                    y += 16;
+                } else {
+                    for (const m of metrics) {
+                        ensureSpace(40);
+                        const stats = numericStats(lastTrendsData[m.key]);
+                        doc.setFont(undefined, 'bold');
+                        doc.setFontSize(11);
+                        doc.text(pdfSafeText(m.title), marginX, y);
+                        doc.setFont(undefined, 'normal');
+                        doc.setFontSize(10);
+                        y += 14;
+
+                        if (!stats) {
+                            doc.setTextColor(120);
+                            doc.text('No sufficient data available for analysis.', marginX + 10, y);
+                            doc.setTextColor(0);
+                            y += 16;
+                            continue;
+                        }
+
+                        let line;
+                        if (m.kind === 'sum') {
+                            line = `Total: ${stats.total.toFixed(1)} ${m.unit}  |  Daily avg: ${stats.average.toFixed(1)}  |  Best day: ${stats.max.toFixed(1)}`;
+                        } else if (m.kind === 'avg') {
+                            line = `Average: ${stats.average.toFixed(1)} ${m.unit}  |  Range: ${stats.min.toFixed(1)} - ${stats.max.toFixed(1)}`;
+                        } else { // trend (weight)
+                            const delta = stats.last - stats.first;
+                            const direction = delta < 0 ? 'down' : (delta > 0 ? 'up' : 'unchanged');
+                            line = `Start: ${stats.first.toFixed(1)} ${m.unit}  |  Latest: ${stats.last.toFixed(1)} ${m.unit}  |  Change: ${direction} ${Math.abs(delta).toFixed(1)} ${m.unit}`;
+                        }
+                        const lines = doc.splitTextToSize(line, contentWidth - 10);
+                        doc.text(lines, marginX + 10, y);
+                        y += lines.length * 13 + 10;
+                    }
+                }
+
+                doc.save(`FitBuddy_Report_${fbToday()}.pdf`);
+                fbNotify('Report downloaded!', 'success');
+            } catch (err) {
+                logError('PDF export failed:', err);
+                fbNotify('Could not generate PDF report: ' + err.message, 'error');
+            }
+        }
+
+        document.getElementById('rangeSelect').addEventListener('change', loadTrends);
+
+        fbChartDefaults();
+        loadTrends();
+        loadInsights();
+    </script>
+</body>
+</html>

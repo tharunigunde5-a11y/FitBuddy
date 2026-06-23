@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goals - FitBuddy</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo"><span class="logo-icon">💪</span> FitBuddy</div>
+            <div class="nav-links">
+                <a href="dashboard.html" class="nav-btn login-btn">Chat</a>
+                <a href="profile.html" class="nav-btn login-btn">Profile</a>
+                <a href="#" onclick="logout()" class="nav-btn register-btn">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="fb-page-container">
+        <aside class="sidebar">
+            <div class="sidebar-header"><h3>Fitness Hub</h3></div>
+            <nav class="fb-nav-list">
+                <a href="dashboard.html" class="fb-nav-link"><span class="fb-nav-icon">💬</span> AI Coach</a>
+                <a href="progress.html" class="fb-nav-link"><span class="fb-nav-icon">📊</span> Progress</a>
+                <a href="goals.html" class="fb-nav-link"><span class="fb-nav-icon">🎯</span> Goals</a>
+                <a href="wellness.html" class="fb-nav-link"><span class="fb-nav-icon">💧</span> Wellness</a>
+                <a href="analytics.html" class="fb-nav-link"><span class="fb-nav-icon">📈</span> Analytics</a>
+                <a href="achievements.html" class="fb-nav-link"><span class="fb-nav-icon">🏆</span> Achievements</a>
+                <a href="profile.html" class="fb-nav-link"><span class="fb-nav-icon">👤</span> Profile</a>
+            </nav>
+        </aside>
+
+        <main class="fb-page-main">
+            <div class="fb-page-header">
+                <div>
+                    <h1>🎯 Goal Tracking</h1>
+                    <p>Set fitness goals and track your progress toward them.</p>
+                </div>
+            </div>
+
+            <!-- New goal form -->
+            <div class="fb-form-card">
+                <h3>Create a New Goal</h3>
+                <form id="goalForm">
+                    <div class="fb-form-grid">
+                        <div class="fb-field">
+                            <label for="g-type">Goal Type</label>
+                            <select id="g-type">
+                                <option value="weight_loss">Lose Weight</option>
+                                <option value="weight_gain">Gain Weight</option>
+                                <option value="workout_count">Workout Days</option>
+                                <option value="calorie_burn">Burn Calories</option>
+                            </select>
+                        </div>
+                        <div class="fb-field">
+                            <label for="g-title">Title (optional)</label>
+                            <input type="text" id="g-title" placeholder="e.g. Lose 5kg before summer">
+                        </div>
+                        <div class="fb-field" id="g-start-field">
+                            <label for="g-start">Starting Value</label>
+                            <input type="number" step="0.1" id="g-start" placeholder="auto-filled from latest weight if blank">
+                        </div>
+                        <div class="fb-field">
+                            <label for="g-target">Target Value</label>
+                            <input type="number" step="0.1" id="g-target" placeholder="e.g. 5 (kg), 30 (days), 10000 (cal)" required>
+                        </div>
+                        <div class="fb-field">
+                            <label for="g-unit">Unit</label>
+                            <input type="text" id="g-unit" placeholder="kg, days, calories">
+                        </div>
+                        <div class="fb-field">
+                            <label for="g-date">Target Date</label>
+                            <input type="date" id="g-date">
+                        </div>
+                    </div>
+                    <div class="fb-form-actions">
+                        <button type="submit" class="btn btn-primary">Create Goal</button>
+                    </div>
+                </form>
+                <p style="font-size:12px;color:var(--text-light);margin-top:0.75rem;">
+                    Tip: for "Lose Weight" / "Gain Weight" goals, the <strong>target value</strong> is the amount to lose/gain
+                    (e.g. 5 for "lose 5kg"), not your final body weight. Leave "Starting Value" blank to auto-use your latest logged weight.
+                </p>
+            </div>
+
+            <!-- Goals list -->
+            <div>
+                <h3 style="margin-bottom:1rem;color:var(--text);">Your Goals</h3>
+                <div class="fb-goals-grid" id="goalsGrid">
+                    <div class="fb-loading">Loading goals...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+    <script src="progress.js"></script>
+    <script>
+        // For weight goals, target_value represents the DELTA (kg to lose/gain),
+        // so we translate that into an absolute target_value for the backend,
+        // which expects target_value as the absolute end value.
+        function goalTypeNeedsDelta(type) {
+            return type === 'weight_loss' || type === 'weight_gain';
+        }
+
+        async function loadGoals() {
+            const grid = document.getElementById('goalsGrid');
+            try {
+                const goals = await progressApi('/api/goals');
+                if (!goals || goals.length === 0) {
+                    grid.innerHTML = '<div class="fb-empty-state">No goals yet. Create your first goal above! 🎯</div>';
+                    return;
+                }
+                grid.innerHTML = '';
+                goals.forEach(goal => grid.appendChild(renderGoalCard(goal)));
+            } catch (err) {
+                grid.innerHTML = '<div class="fb-empty-state">Failed to load goals.</div>';
+                logError(err);
+            }
+        }
+
+        function renderGoalCard(goal) {
+            const card = document.createElement('div');
+            card.className = 'fb-goal-card' + (goal.is_completed ? ' fb-goal-completed' : '');
+            const progressWrap = document.createElement('div');
+
+            card.innerHTML = `
+                <div class="fb-goal-title">${goal.is_completed ? '✅ ' : ''}${goal.title}</div>
+                <div class="fb-goal-meta">
+                    Target: ${goal.target_value} ${goal.unit || ''} &middot;
+                    Current: ${goal.current_value} ${goal.unit || ''}
+                    ${goal.target_date ? ' &middot; Due ' + goal.target_date : ''}
+                    ${goal.expected_completion_date ? ' &middot; Est. completion ' + goal.expected_completion_date : ''}
+                </div>
+            `;
+            card.appendChild(progressWrap);
+            renderProgressBar(progressWrap, goal.progress_percent, `Remaining: ${goal.remaining} ${goal.unit || ''}`);
+
+            if (!goal.is_completed) {
+                const updateBtn = document.createElement('button');
+                updateBtn.className = 'btn btn-sm';
+                updateBtn.style.marginTop = '0.75rem';
+                updateBtn.textContent = 'Update Progress';
+                updateBtn.onclick = () => updateGoalProgress(goal);
+                card.appendChild(updateBtn);
+            }
+
+            const delBtn = document.createElement('button');
+            delBtn.className = 'fb-delete-btn';
+            delBtn.textContent = 'Delete goal';
+            delBtn.onclick = () => deleteGoal(goal.id);
+            card.appendChild(delBtn);
+
+            return card;
+        }
+
+        async function updateGoalProgress(goal) {
+            const val = prompt(`Current value for "${goal.title}" (${goal.unit || ''}):`, goal.current_value);
+            if (val === null) return;
+            try {
+                await progressApi(`/api/goals/${goal.id}/progress?current_value=${encodeURIComponent(val)}`, { method: 'PUT' });
+                fbNotify('Goal updated! 🎯', 'success');
+                loadGoals();
+            } catch (err) {
+                fbNotify('Failed to update goal: ' + err.message, 'error');
+            }
+        }
+
+        async function deleteGoal(goalId) {
+            if (!confirm('Delete this goal?')) return;
+            try {
+                await progressApi(`/api/goals/${goalId}`, { method: 'DELETE' });
+                loadGoals();
+            } catch (err) {
+                fbNotify('Failed to delete goal: ' + err.message, 'error');
+            }
+        }
+
+        document.getElementById('goalForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const type = document.getElementById('g-type').value;
+            const startRaw = document.getElementById('g-start').value;
+            const targetRaw = parseFloat(document.getElementById('g-target').value);
+
+            let startValue = startRaw ? parseFloat(startRaw) : null;
+            let targetValue = targetRaw;
+
+            // Translate "lose/gain X kg" delta into absolute target for weight goals,
+            // ONLY when a starting value is explicitly provided. If left blank, the
+            // backend auto-fills start_value from the latest measurement and we still
+            // need an absolute target -- so we fetch the latest weight here too.
+            if (goalTypeNeedsDelta(type)) {
+                if (startValue == null) {
+                    try {
+                        const latest = await progressApi('/api/measurements/latest');
+                        startValue = latest && latest.measurement ? latest.measurement.weight : null;
+                    } catch (_) { /* ignore, backend will default to 0 */ }
+                }
+                if (startValue != null) {
+                    targetValue = type === 'weight_loss' ? startValue - targetRaw : startValue + targetRaw;
+                }
+            }
+
+            const payload = {
+                goal_type: type,
+                title: document.getElementById('g-title').value || null,
+                target_value: targetValue,
+                start_value: startValue,
+                unit: document.getElementById('g-unit').value || (goalTypeNeedsDelta(type) ? 'kg' : null),
+                target_date: document.getElementById('g-date').value || null
+            };
+
+            try {
+                await progressApi('/api/goals', { method: 'POST', body: JSON.stringify(payload) });
+                fbNotify('Goal created! 🎯', 'success');
+                document.getElementById('goalForm').reset();
+                loadGoals();
+            } catch (err) {
+                fbNotify('Failed to create goal: ' + err.message, 'error');
+            }
+        });
+
+        loadGoals();
+    </script>
+</body>
+</html>

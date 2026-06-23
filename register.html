@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - FitBuddy</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .field-error { color: #EF4444; font-size: 0.8rem; margin-top: 4px; display: none; }
+        .input-invalid { border-color: #EF4444 !important; }
+        .password-strength { height: 4px; border-radius: 2px; margin-top: 6px; transition: all .3s; }
+        .strength-weak   { background: #EF4444; width: 33%; }
+        .strength-medium { background: #F59E0B; width: 66%; }
+        .strength-strong { background: #10B981; width: 100%; }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo"><span class="logo-icon">💪</span> FitBuddy</div>
+            <div class="nav-links">
+                <a href="index.html" class="nav-btn login-btn">Home</a>
+                <a href="login.html" class="nav-btn login-btn">Login</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="auth-container">
+        <div class="auth-form">
+            <div class="auth-header">
+                <h2>Create Account</h2>
+                <p>Join FitBuddy and start your fitness journey</p>
+            </div>
+
+            <form id="registerForm" novalidate>
+                <div class="form-group">
+                    <label for="fullName">Full Name *</label>
+                    <input type="text" id="fullName" name="fullName" required placeholder="Enter your full name" autocomplete="name">
+                    <div class="field-error" id="fullNameError"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Email *</label>
+                    <input type="email" id="email" name="email" required placeholder="Enter your email" autocomplete="email">
+                    <div class="field-error" id="emailError"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password *</label>
+                    <input type="password" id="password" name="password" required placeholder="At least 8 characters" autocomplete="new-password">
+                    <div class="password-strength" id="passwordStrength"></div>
+                    <div class="field-error" id="passwordError"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm Password *</label>
+                    <input type="password" id="confirmPassword" name="confirmPassword" required placeholder="Repeat your password" autocomplete="new-password">
+                    <div class="field-error" id="confirmPasswordError"></div>
+                </div>
+
+                <div id="errorMessage"   class="error-message"   style="display:none;"></div>
+                <div id="successMessage" class="success-message" style="display:none;"></div>
+
+                <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Create Account</button>
+            </form>
+
+            <div class="auth-footer">
+                <p>Already have an account? <a href="login.html">Login here</a></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+    <script>
+        // ---- Password strength meter ----
+        document.getElementById('password').addEventListener('input', function() {
+            const val = this.value;
+            const bar = document.getElementById('passwordStrength');
+            bar.className = 'password-strength';
+            if (!val) return;
+            if (val.length < 8) bar.classList.add('strength-weak');
+            else if (val.length < 12 || !/[^a-zA-Z0-9]/.test(val)) bar.classList.add('strength-medium');
+            else bar.classList.add('strength-strong');
+        });
+
+        // ---- Field validators ----
+        function fieldError(id, msg) {
+            const el = document.getElementById(id);
+            const input = document.getElementById(id.replace('Error', ''));
+            if (msg) {
+                el.textContent = msg; el.style.display = 'block';
+                if (input) input.classList.add('input-invalid');
+                return false;
+            } else {
+                el.style.display = 'none';
+                if (input) input.classList.remove('input-invalid');
+                return true;
+            }
+        }
+
+        function validateForm() {
+            let valid = true;
+            const fullName = document.getElementById('fullName').value.trim();
+            const email    = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const confirm  = document.getElementById('confirmPassword').value;
+
+            if (!fullName || fullName.length < 2)
+                valid = fieldError('fullNameError', 'Please enter your full name.') && valid;
+            else
+                fieldError('fullNameError', '');
+
+            if (!validateEmail(email))
+                valid = fieldError('emailError', 'Please enter a valid email address.') && valid;
+            else
+                fieldError('emailError', '');
+
+            if (!validatePassword(password))
+                valid = fieldError('passwordError', 'Password must be at least 8 characters.') && valid;
+            else
+                fieldError('passwordError', '');
+
+            if (password !== confirm)
+                valid = fieldError('confirmPasswordError', 'Passwords do not match.') && valid;
+            else
+                fieldError('confirmPasswordError', '');
+
+            return valid;
+        }
+
+        // ---- Submit ----
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const errorDiv   = document.getElementById('errorMessage');
+            const successDiv = document.getElementById('successMessage');
+            errorDiv.style.display   = 'none';
+            successDiv.style.display = 'none';
+
+            if (!validateForm()) return;
+
+            const fullName = document.getElementById('fullName').value.trim();
+            const email    = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const confirm  = document.getElementById('confirmPassword').value;
+            const btn      = document.getElementById('submitBtn');
+
+            setButtonLoading(btn, true);
+
+            log('Registering user:', email);
+
+            try {
+                const data = await makeRequest('/api/register', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        full_name: fullName,
+                        email: email,
+                        password: password,
+                        confirm_password: confirm
+                    })
+                });
+
+                log('Registration success:', data);
+                successDiv.textContent = '✅ Account created! Redirecting to login…';
+                successDiv.style.display = 'block';
+                btn.textContent = 'Success!';
+
+                setTimeout(() => { window.location.href = 'login.html'; }, 2000);
+
+            } catch (err) {
+                logError('Registration failed:', err);
+                errorDiv.textContent = err.message || '⚠️ Registration failed. Please try again.';
+                errorDiv.style.display = 'block';
+                setButtonLoading(btn, false, 'Create Account');
+            }
+        });
+    </script>
+    <footer class="footer">
+    <p>Built for GENAI Internship | Developed by Tharuni</p>
+</footer>
+</body>
+</html>

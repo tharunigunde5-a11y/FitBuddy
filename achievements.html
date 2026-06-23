@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Achievements - FitBuddy</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo"><span class="logo-icon">💪</span> FitBuddy</div>
+            <div class="nav-links">
+                <a href="dashboard.html" class="nav-btn login-btn">Chat</a>
+                <a href="profile.html" class="nav-btn login-btn">Profile</a>
+                <a href="#" onclick="logout()" class="nav-btn register-btn">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="fb-page-container">
+        <aside class="sidebar">
+            <div class="sidebar-header"><h3>Fitness Hub</h3></div>
+            <nav class="fb-nav-list">
+                <a href="dashboard.html" class="fb-nav-link"><span class="fb-nav-icon">💬</span> AI Coach</a>
+                <a href="progress.html" class="fb-nav-link"><span class="fb-nav-icon">📊</span> Progress</a>
+                <a href="goals.html" class="fb-nav-link"><span class="fb-nav-icon">🎯</span> Goals</a>
+                <a href="wellness.html" class="fb-nav-link"><span class="fb-nav-icon">💧</span> Wellness</a>
+                <a href="analytics.html" class="fb-nav-link"><span class="fb-nav-icon">📈</span> Analytics</a>
+                <a href="achievements.html" class="fb-nav-link"><span class="fb-nav-icon">🏆</span> Achievements</a>
+                <a href="profile.html" class="fb-nav-link"><span class="fb-nav-icon">👤</span> Profile</a>
+            </nav>
+        </aside>
+
+        <main class="fb-page-main">
+            <div class="fb-page-header">
+                <div>
+                    <h1>🏆 Achievements</h1>
+                    <p>Badges automatically unlock as you hit fitness milestones.</p>
+                </div>
+            </div>
+
+            <div class="fb-stats-grid">
+                <div class="fb-stat-card">
+                    <div class="fb-stat-icon">🏅</div>
+                    <div class="fb-stat-value" id="unlockedCount">-</div>
+                    <div class="fb-stat-label">Badges Unlocked</div>
+                </div>
+            </div>
+
+            <div class="fb-badges-grid" id="badgesGrid">
+                <div class="fb-loading">Loading achievements...</div>
+            </div>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+    <script src="progress.js"></script>
+    <script>
+        async function loadAchievements() {
+            const grid = document.getElementById('badgesGrid');
+            try {
+                const data = await progressApi('/api/achievements/available');
+                grid.innerHTML = '';
+                let unlockedCount = 0;
+                data.badges.forEach(badge => {
+                    if (badge.unlocked) unlockedCount++;
+                    grid.appendChild(renderBadgeCard(badge, badge.unlocked));
+                });
+                document.getElementById('unlockedCount').textContent = `${unlockedCount}/${data.badges.length}`;
+            } catch (err) {
+                grid.innerHTML = '<div class="fb-empty-state">Failed to load achievements.</div>';
+                logError(err);
+            }
+        }
+
+        loadAchievements();
+    </script>
+</body>
+</html>

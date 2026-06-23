@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - FitBuddy</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo">
+                <span class="logo-icon">💪</span>
+                FitBuddy
+            </div>
+            <div class="nav-links">
+                <a href="progress.html" class="nav-btn login-btn">Progress</a>
+                <a href="profile.html" class="nav-btn login-btn">Profile</a>
+                <a href="#" onclick="logout()" class="nav-btn register-btn">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Dashboard -->
+    <div class="dashboard-container">
+        <!-- Left Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h3>Your Dashboard</h3>
+            </div>
+
+            <!-- Profile Summary -->
+            <div class="sidebar-section">
+                <h4>👤 Profile</h4>
+                <div id="profileSummary" class="profile-summary">
+                    <p style="font-size: 12px; color: #666;">Loading...</p>
+                </div>
+                <a href="profile.html" class="btn btn-sm">Edit Profile</a>
+            </div>
+
+            <!-- Example Queries -->
+            <div class="sidebar-section">
+                <h4>📋 Quick Queries</h4>
+                <div class="example-queries">
+                    <button onclick="sendQuery('Create a 7-day muscle gain workout plan')" class="example-btn">Muscle Gain Plan</button>
+                    <button onclick="sendQuery('Calculate calories in: 3 eggs, 2 bananas, 250ml milk')" class="example-btn">Nutrition Info</button>
+                    <button onclick="sendQuery('Show correct push-up form')" class="example-btn">Exercise Form</button>
+                    <button onclick="window.location.href='profile.html'" class="example-btn">Update Health Profile</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Status Panel -->
+            <div class="status-panel">
+                <div class="status-item">
+                    <span class="status-light idle">🟢</span>
+                    <span id="statusText">Idle</span>
+                </div>
+            </div>
+
+            <!-- Chat Area -->
+            <div class="chat-container">
+                <!-- Chat Messages -->
+                <div id="chatMessages" class="chat-messages">
+                    <div class="message assistant">
+                        <div class="message-content">
+                            <p>👋 Hello! I'm FitBuddy, your personal AI fitness coach. I can help you with:</p>
+                            <ul style="margin-top: 10px;">
+                                <li>Creating personalized workout plans</li>
+                                <li>Calculating nutrition information</li>
+                                <li>Providing exercise form guidance with images</li>
+                                <li>Remembering your fitness preferences and injuries</li>
+                                <li>Motivating you toward your goals</li>
+                            </ul>
+                            <p style="margin-top: 10px;">How can I help you today?</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Fitness Tips Section -->
+                <div id="fitnessTips" class="fitness-tips" style="display: none;">
+                    <h4>💡 Quick Fitness Tips</h4>
+                    <div id="tipsContent"></div>
+                </div>
+
+                <!-- Image Display -->
+                <div id="imageContainer" class="image-container" style="display: none;">
+                    <img id="generatedImage" src="" alt="Generated fitness image">
+                </div>
+
+                <!-- Nutrition Display -->
+                <div id="nutritionContainer" class="nutrition-container" style="display: none;">
+                    <h4>📊 Nutrition Information</h4>
+                    <div id="nutritionContent"></div>
+                </div>
+
+                <!-- Chat Input Area -->
+                <div class="chat-input-area">
+                    <div class="planning-steps" id="planningSteps" style="display: none;">
+                        <h4>Planning Steps:</h4>
+                        <div id="stepsContent"></div>
+                    </div>
+
+                    <div class="input-controls">
+                        <!-- Text Input -->
+                        <div class="input-group">
+                            <input
+                                type="text"
+                                id="userInput"
+                                placeholder="Ask FitBuddy anything about fitness, workouts, or nutrition..."
+                                autocomplete="off"
+                            >
+                            <button onclick="sendMessage()" class="btn btn-primary">Send</button>
+                        </div>
+
+                        <!-- Voice Controls -->
+                        <div class="voice-controls">
+                            <button id="voiceBtn" onclick="startListening()" class="btn btn-voice">
+                                <span class="voice-icon">🎤</span> Start Listening
+                            </button>
+                            <button id="speakBtn" onclick="toggleSpeech()" class="btn btn-voice" style="display: none;">
+                                <span class="voice-icon">🔊</span> Stop Speaking
+                            </button>
+                        </div>
+
+                        <div id="listeningStatus" class="listening-status" style="display: none;">
+                            <div class="waveform">
+                                <span></span><span></span><span></span><span></span><span></span>
+                            </div>
+                            <p id="transcriptText"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Workout History -->
+        <aside class="sidebar-right">
+            <div class="sidebar-header">
+                <h3>📜 History</h3>
+            </div>
+            <div id="workoutHistory" class="workout-history">
+                <p style="font-size: 12px; color: #666;">No history yet</p>
+            </div>
+        </aside>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+    <script src="script.js"></script>
+    <script>
+        // ==================== INITIALIZATION ====================
+        let recognition = null;
+        let isSpeaking = false;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const token = localStorage.getItem('fitbuddy_token');
+
+            if (!token) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            await loadProfileSummary();
+            await loadHistory();
+            initializeSpeechRecognition();
+
+            document.getElementById('userInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') sendMessage();
+            });
+        });
+
+        // ==================== PROFILE & MEMORY ====================
+        async function loadProfileSummary() {
+            const token = localStorage.getItem('fitbuddy_token');
+            const summaryEl = document.getElementById('profileSummary');
+            try {
+                const response = await fetch(API_BASE_URL + '/api/profile', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    const profile = data.profile || {};
+                    let summaryHTML = '';
+                    if (data.full_name) summaryHTML += `<p><strong>Name:</strong> ${data.full_name}</p>`;
+                    if (profile.age) summaryHTML += `<p><strong>Age:</strong> ${profile.age}</p>`;
+                    if (profile.weight) summaryHTML += `<p><strong>Weight:</strong> ${profile.weight} kg</p>`;
+                    if (profile.height) summaryHTML += `<p><strong>Height:</strong> ${profile.height} cm</p>`;
+                    if (profile.fitness_level) summaryHTML += `<p><strong>Level:</strong> ${profile.fitness_level}</p>`;
+                    if (profile.goal) summaryHTML += `<p><strong>Goal:</strong> ${profile.goal.replace(/_/g, ' ')}</p>`;
+                    summaryHTML += profile.health_conditions
+                        ? `<p><strong>Health:</strong> ${profile.health_conditions}</p>`
+                        : `<p style="font-size:12px;color:#999;"><strong>Health Conditions:</strong> No health conditions added yet</p>`;
+                    summaryEl.innerHTML = summaryHTML || '<p style="font-size:12px;color:#666;">No profile yet. <a href="profile.html">Set up →</a></p>';
+                } else {
+                    summaryEl.innerHTML = '<p style="font-size:12px;color:#666;">Could not load profile.</p>';
+                }
+            } catch (error) {
+                console.error('Error loading profile:', error);
+                summaryEl.innerHTML = '<p style="font-size:12px;color:#666;">Could not load profile.</p>';
+            }
+        }
+
+        async function loadMemory() {
+            // Memory panel is not shown in the UI; this function is kept
+            // so the backend memory system remains fully intact.
+            const token = localStorage.getItem('fitbuddy_token');
+            try {
+                const response = await fetch(API_BASE_URL + '/api/memory', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                // Panel element intentionally not rendered; data is still fetched
+                // so any caller that needs memory state can use the returned value.
+            } catch (error) {
+                console.error('Error loading memory:', error);
+            }
+        }
+
+        async function loadHistory() {
+            const token = localStorage.getItem('fitbuddy_token');
+            try {
+                const response = await fetch(API_BASE_URL + '/api/history?limit=5', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    let historyHTML = '';
+                    for (const item of data.history) {
+                        const date = new Date(item.created_at).toLocaleDateString();
+                        historyHTML += `<div class="history-item">
+                            <p class="history-query">${item.query}</p>
+                            <p class="history-date">${date}</p>
+                        </div>`;
+                    }
+                    if (historyHTML) document.getElementById('workoutHistory').innerHTML = historyHTML;
+                }
+            } catch (error) {
+                console.error('Error loading history:', error);
+            }
+        }
+
+        // ==================== CHAT & MESSAGE HANDLING ====================
+        async function sendMessage() {
+            const input = document.getElementById('userInput');
+            const message = input.value.trim();
+            if (!message) return;
+
+            // ✅ FIXED: hide previous nutrition/image before each new message
+            document.getElementById('nutritionContainer').style.display = 'none';
+            document.getElementById('imageContainer').style.display = 'none';
+
+            addMessageToChat(message, 'user');
+            input.value = '';
+            updateStatus('⏳ Planning');
+
+            try {
+                const token = localStorage.getItem('fitbuddy_token');
+                const response = await fetch(API_BASE_URL + '/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+
+                    if (data.planning_steps && data.planning_steps.length > 0) {
+                        showPlanningSteps(data.planning_steps);
+                    }
+
+                    addMessageToChat(data.response, 'assistant');
+
+                    if (data.image_url) displayImage(data.image_url);
+                    if (data.nutrition_data) displayNutrition(data.nutrition_data);
+
+                    updateStatus('✅ Completed');
+                    speakResponse(data.response);
+                    await loadHistory();
+                } else {
+                    const error = await response.json();
+                    addMessageToChat('Error: ' + (error.detail || 'Something went wrong'), 'assistant');
+                    updateStatus('🟢 Idle');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                addMessageToChat('Error: Could not connect to server', 'assistant');
+                updateStatus('🟢 Idle');
+            }
+        }
+
+        function sendQuery(query) {
+            document.getElementById('userInput').value = query;
+            sendMessage();
+        }
+
+        function addMessageToChat(message, sender) {
+            const messagesDiv = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            const content = sender === 'assistant'
+                ? (typeof marked !== 'undefined' ? marked.parse(message) : escapeHtml(message))
+                : escapeHtml(message);
+            messageDiv.innerHTML = `<div class="message-content">${content}</div>`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showPlanningSteps(steps) {
+            const stepsDiv = document.getElementById('planningSteps');
+            const stepsContent = document.getElementById('stepsContent');
+            stepsContent.innerHTML = steps.map(step => `<div class="step">${step}</div>`).join('');
+            stepsDiv.style.display = 'block';
+            setTimeout(() => { stepsDiv.style.display = 'none'; }, 3000);
+        }
+
+        function displayImage(imageUrl) {
+            const img = document.getElementById('generatedImage');
+            img.src = imageUrl;
+            img.onerror = () => { document.getElementById('imageContainer').style.display = 'none'; };
+            document.getElementById('imageContainer').style.display = 'block';
+        }
+
+        function displayNutrition(nutritionData) {
+            let html = '<table style="width: 100%;"><tr><th>Food</th><th>Calories</th><th>Protein</th><th>Carbs</th><th>Fat</th></tr>';
+            if (nutritionData.items) {
+                for (const item of nutritionData.items) {
+                    html += `<tr>
+                        <td>${item.food}</td>
+                        <td>${item.calories}kcal</td>
+                        <td>${item.protein}g</td>
+                        <td>${item.carbs}g</td>
+                        <td>${item.fat}g</td>
+                    </tr>`;
+                }
+            }
+            if (nutritionData.summary) {
+                html += `<tr style="font-weight: bold;">
+                    <td>TOTAL</td>
+                    <td>${nutritionData.summary.total_calories}kcal</td>
+                    <td>${nutritionData.summary.total_protein}g</td>
+                    <td>${nutritionData.summary.total_carbs}g</td>
+                    <td>${nutritionData.summary.total_fat}g</td>
+                </tr>`;
+            }
+            html += '</table>';
+            document.getElementById('nutritionContent').innerHTML = html;
+            document.getElementById('nutritionContainer').style.display = 'block';
+        }
+
+        function updateStatus(status) {
+            document.getElementById('statusText').textContent = status;
+        }
+
+        // ==================== VOICE RECOGNITION ====================
+        function initializeSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById('voiceBtn').style.display = 'none';
+                return;
+            }
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                updateStatus('🎤 Listening');
+                document.getElementById('listeningStatus').style.display = 'block';
+                document.getElementById('voiceBtn').style.display = 'none';
+            };
+            recognition.onresult = (event) => {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    transcript += event.results[i][0].transcript;
+                }
+                document.getElementById('transcriptText').textContent = transcript;
+                if (event.results[event.results.length - 1].isFinal) {
+                    document.getElementById('userInput').value = transcript;
+                }
+            };
+            recognition.onend = () => {
+                document.getElementById('listeningStatus').style.display = 'none';
+                document.getElementById('voiceBtn').style.display = 'block';
+                updateStatus('✅ Voice Captured');
+            };
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+                document.getElementById('voiceBtn').style.display = 'block';
+                updateStatus('🟢 Idle');
+            };
+        }
+
+        function startListening() {
+            if (recognition) recognition.start();
+        }
+
+        // ==================== SPEECH SYNTHESIS ====================
+        function speakResponse(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.0;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+                speechSynthesis.cancel();
+                speechSynthesis.speak(utterance);
+                isSpeaking = true;
+                document.getElementById('speakBtn').style.display = 'block';
+            }
+        }
+
+        function toggleSpeech() {
+            if (speechSynthesis.speaking) {
+                speechSynthesis.cancel();
+                isSpeaking = false;
+                document.getElementById('speakBtn').style.display = 'none';
+            }
+        }
+
+        // ==================== UTILITIES ====================
+        async function clearMemory() {
+            // Memory panel is not shown in the UI; this function is kept
+            // so the backend DELETE /api/memory endpoint remains accessible
+            // from other parts of the app if needed.
+            if (!confirm('Are you sure you want to clear all saved memory?')) return;
+
+            const token = localStorage.getItem('fitbuddy_token');
+            try {
+                const res = await fetch(API_BASE_URL + '/api/memory', {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!res.ok) {
+                    alert('Failed to clear memory. Please try again.');
+                }
+            } catch (err) {
+                console.error('Clear memory error:', err);
+                alert('An error occurred while clearing memory.');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('fitbuddy_token');
+            localStorage.removeItem('fitbuddy_user_id');
+            localStorage.removeItem('fitbuddy_user_name');
+            window.location.href = 'index.html';
+        }
+    </script>
+<footer class="footer">
+    <p>Built for GENAI Internship | Developed by Tharuni</p>
+</footer>
+</body>
+</html>
